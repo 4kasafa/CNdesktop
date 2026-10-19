@@ -1,11 +1,13 @@
 """CLI lokal `cnd`: cek data/log via file langsung, kontrol via HTTP localhost.
 
-Dipakai: CNdesktop.exe cnd status|data|log|port|watcher|wipe|quit|pin|qr.
+Dipakai: CNdesktop.exe cnd status|data|log|port|watcher|wipe|quit|pin|qr|start|restart.
 Stdlib saja. data/log jalan walau service mati; kontrol butuh service jalan.
 """
 import argparse
 import json
+import os
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
@@ -54,6 +56,61 @@ def _fail(code, body):
     err = body.get("error", body) if isinstance(body, dict) else body
     print(f"GAGAL {code}: {err}", file=sys.stderr)
     return 1
+
+
+def _app_cmd(tray=False):
+    """Command menjalankan app: sibling CNdesktop.exe (frozen) atau tray.py (dev)."""
+    flags = [] if tray else ["--headless"]
+    if getattr(sys, "frozen", False):
+        exe = os.path.join(os.path.dirname(os.path.abspath(sys.executable)),
+                           "CNdesktop.exe")
+        if not os.path.exists(exe):
+            raise FileNotFoundError(f"CNdesktop.exe tidak ada di {exe}")
+        return [exe] + flags
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [sys.executable, os.path.join(root, "src", "tray.py")] + flags
+
+
+def _spawn_app(tray=False):
+    """Jalankan app detached (tanpa konsol ikut induk). Return command."""
+    cmd = _app_cmd(tray)
+    subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(cmd[0])),
+                     close_fds=True,
+                     creationflags=subprocess.DETACHED_PROCESS
+                                   | subprocess.CREATE_NEW_PROCESS_GROUP)
+    return cmd
+
+
+def _probe(base, timeout=1.0):
+    code, _ = _get(base, "/api/health", timeout=timeout)
+    return code == 200
+
+
+def _wait_up(base, timeout=15.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if _probe(base):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _wait_down(base, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if not _probe(base):
+            time.sleep(1.0)  # ponytail: lock file lepas saat proses exit
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _url(base, a):
+    """URL http://ip:port dari status; fallback base."""
+    code, body = _get(base, "/api/status")
+    if code == 200 and body.get("ip"):
+        return f"http://{body['ip']}:{body.get('port', a.port)}"
+    return base
 
 
 def _enable_vt():
@@ -264,6 +321,51 @@ def cmd_quit(a):
     return 0
 
 
+def cmd_start(a):
+    base = _base(a.host, a.port)
+    if _probe(base):
+        loc = _url(base, a)
+        print(json.dumps({"ok": True, "already": True, "url": loc}) if a.json
+              else f"ok, sudah jalan di {loc}")
+        return 0
+    try:
+        _spawn_app(a.tray)
+    except Exception as e:
+        print(f"GAGAL start: {e}", file=sys.stderr)
+        return 1
+    if not _wait_up(base):
+        print("GAGAL: app tidak naik (cek `cnd log`)", file=sys.stderr)
+        return 1
+    loc = _url(base, a)
+    print(json.dumps({"ok": True, "url": loc}) if a.json else f"ok, jalan di {loc}")
+    return 0
+
+
+def cmd_restart(a):
+    base = _base(a.host, a.port)
+    if _probe(base):
+        if not a.pin:
+            print("GAGAL: butuh --pin", file=sys.stderr)
+            return 2
+        code, body = _post(base, "/api/shutdown", {"pin": a.pin})
+        if code != 200:
+            return _fail(code, body)
+        if not _wait_down(base):
+            print("GAGAL: app tidak berhenti", file=sys.stderr)
+            return 1
+    try:
+        _spawn_app(a.tray)
+    except Exception as e:
+        print(f"GAGAL restart: {e}", file=sys.stderr)
+        return 1
+    if not _wait_up(base):
+        print("GAGAL: app tidak naik (cek `cnd log`)", file=sys.stderr)
+        return 1
+    loc = _url(base, a)
+    print(json.dumps({"ok": True, "url": loc}) if a.json else f"ok, jalan di {loc}")
+    return 0
+
+
 def cmd_pin(a):
     if not a.pin or not a.new_pin:
         print("GAGAL: butuh --pin <lama> --new-pin <6 digit>", file=sys.stderr)
@@ -335,6 +437,13 @@ def build_parser():
     q = sub.add_parser("quit", aliases=["shutdown"])
     q.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     q.add_argument("--pin", default="")
+    s = sub.add_parser("start")
+    s.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    s.add_argument("--tray", action="store_true")
+    r = sub.add_parser("restart")
+    r.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    r.add_argument("--tray", action="store_true")
+    r.add_argument("--pin", default="")
     pn = sub.add_parser("pin")
     pn.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     pn.add_argument("--pin", default="")
@@ -351,7 +460,7 @@ def main(argv=None):
     fn = {"status": cmd_status, "data": cmd_data, "log": cmd_log,
           "port": cmd_port, "watcher": cmd_watcher, "wipe": cmd_wipe,
           "quit": cmd_quit, "shutdown": cmd_quit, "pin": cmd_pin,
-          "qr": cmd_qr}[a.cmd]
+          "qr": cmd_qr, "start": cmd_start, "restart": cmd_restart}[a.cmd]
     return fn(a)
 
 

@@ -14,7 +14,8 @@ from ctypes import wintypes
 from datetime import datetime as _dt
 
 from src.classify import classify
-from src.config import BURST_EVERY, ENUM_EVERY, FAST_GRACE, FULL_EVERY, NO_EVERY, READ_EVERY
+from src.config import (BURST_EVERY, ENUM_EVERY, FAST_GRACE, FULL_EVERY,
+                        NO_EVERY, NO_HEAL_EVERY, READ_EVERY)
 from src.db import init_db, insert_tx
 from src.parse import parse_no_transaksi, parse_nominal, parse_tanggal_pos
 from src.pos_reader import (
@@ -105,6 +106,7 @@ class Watcher:
         self._last_poll = 0.0
         self._last_warn_no = 0.0  # ponytail: throttle warning lambat (log kasir ramping)
         self._last_warn_dlg = 0.0
+        self._no_empty_since = None  # ponytail: awal streak baca-no kosong (heal cache)
         self._main = 0
         self._last_enum = 0.0
         self._run = False
@@ -129,6 +131,11 @@ class Watcher:
                 self.sessions.clear()
                 self.pending = None
             self._paused = not enabled
+        if enabled and self._main:
+            try:
+                drop_no_cache(self._main)  # ponytail: pegangan UIA bisa basi antar-shift
+            except Exception:
+                pass
         try:
             set_watcher_enabled(self.db, enabled)
         except Exception as e:
@@ -326,6 +333,8 @@ class Watcher:
 
     def _poll_pending(self, now):
         """Poll global nomor NO_EVERY; utamakan sesi-aktif lalu pending. Tanpa batas waktu."""
+        if self._paused and self.pending is None and not self.sessions:
+            return  # ponytail: mati tanpa sisa = tanpa baca nomor & tanpa log
         if now - self._last_poll < NO_EVERY:
             return
         self._last_poll = now
@@ -347,6 +356,16 @@ class Watcher:
                 log.debug("read_no lambat %.2fs", dt_no)
         except Exception:
             return
+        if no:
+            self._no_empty_since = None
+        elif self._no_empty_since is None:
+            self._no_empty_since = now
+        elif now - self._no_empty_since >= NO_HEAL_EVERY:
+            try:
+                drop_no_cache(main)  # ponytail: kosong lama = cache basi, paksa rescan
+            except Exception:
+                pass
+            self._no_empty_since = now
         with self._lock:
             if no != self._last_no_text:  # ponytail: peta timing nomor (satu-satunya log transisi)
                 log.info("no_transaksi %r -> %r", self._last_no_text, no)

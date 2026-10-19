@@ -10,15 +10,19 @@ stores transactions in SQLite, and serves them to one phone over LAN WiFi
 no window, driven from the terminal) and **tray** (green `CN` icon +
 dashboard) — and ships a terminal CLI, **`cnd`**.
 
-## What's new in v1.7.0
+## What's new in v1.8.0
 
-- **`cnd qr`** — prints a scannable QR with the LAN URL
-  (`http://<PC-IP>:8765`) straight in the terminal, so the phone can scan
-  and connect. `cnd qr --json` prints `{"url": "http://<PC-IP>:8765"}`
-  instead. Standard black-on-white QR in Windows 10/11 console.
-- `GET /api/status` fallback now reports the real `ip` and the actually
-  bound port (previously missing / always the default), keeping
-  `cnd status` and `cnd qr` accurate.
+- **`cnd start` / `cnd restart --pin <PIN>`** — start or restart the app from
+  the terminal, without touching Startup shortcuts. Headless by default; add
+  `--tray` for the dashboard. `cnd restart` uses a clean shutdown and needs
+  the PIN while the app is running.
+- **Watcher paused is now silent** — while off, CNdesktop no longer reads the
+  receipt number or spams its transition log. Whatever was already in flight
+  still finishes saving (drain); nothing new starts.
+- **Receipt-number cache self-heals** — after an in-app shift swap, a stale UI
+  Automation handle could read empty forever and leave transactions stuck in
+  `pending` (blocking wipe with `409 PC sibuk`). The cache is now dropped when
+  the watcher is re-enabled and after 3 s of empty reads.
 
 ## Requirements
 
@@ -32,7 +36,7 @@ dashboard) — and ships a terminal CLI, **`cnd`**.
 Open `cmd` (no admin needed to start) and paste this whole block:
 
 ```bat
-set VER=1.7.0
+set VER=1.8.0
 curl -L -o %TEMP%\CNdesktop.zip "https://github.com/4kasafa/CNdesktop/releases/download/v%VER%/CNdesktop-v%VER%-portable.zip"
 if not exist C:\CNdesktop mkdir C:\CNdesktop
 tar -xf %TEMP%\CNdesktop.zip -C C:\CNdesktop
@@ -95,6 +99,8 @@ Mode notes:
 cnd status                          # health + watcher + last receipt + today's count
 cnd data --today                    # today's transactions (add --since N, --limit N)
 cnd log --tail 50                   # last 50 log lines
+cnd start                           # start app (headless; --tray for dashboard)
+cnd restart --pin 363636            # clean shutdown + start again
 cnd qr                              # tampilkan QR URL LAN untuk scan dari HP
 cnd port                            # show port; `cnd port 8765 --pin 363636` to change
 cnd watcher                         # show state; `cnd watcher off --pin 363636` to pause
@@ -109,6 +115,9 @@ Notes:
   windowed, so its CLI output never reaches a `cmd` screen.
 - `cnd data` / `cnd log` read files directly and work even when the service
   is down; everything else needs the local HTTP server.
+- `cnd start` / `cnd restart` spawn `CNdesktop.exe` next to `cnd.exe`
+  (`--tray` for the dashboard). `cnd restart` needs `--pin` only while the
+  app is running; when it is already down it is just a start.
 - Flags: `--host` (default `127.0.0.1`), `--port` (default `8765`),
   `--db <path>`, `--json` (machine-readable, before or after the command).
 - Exit codes: `0` ok, `1` failed (wrong PIN, offline server), `2` usage error.
@@ -124,7 +133,7 @@ file-locked. Never update in the middle of a transaction (no `Pembayaran`
 dialog open).
 
 ```bat
-set VER=1.7.0
+set VER=1.8.0
 cnd quit --pin 363636
 tasklist | findstr /i CNdesktop.exe
 ```

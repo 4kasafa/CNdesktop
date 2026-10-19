@@ -608,3 +608,37 @@ def test_allowed_paused_test_manual_tetap_jalan():
     w = _watcher()
     w.set_enabled(False)
     assert w.read_dialog(12345)["total_raw"] != ""  # Test Baca UIA tak diblokir
+
+
+def test_paused_poll_tanpa_baca_tanpa_sisa():
+    """paused tanpa sisa: poll nomor tidak baca apa pun (log bersih)."""
+    calls = []
+    w = _watcher()
+    w.read_no = lambda m: calls.append(m) or ""
+    w.set_enabled(False)
+    for i in range(5):
+        w._poll_pending(w._tick_time[0] + i * 0.1)
+    assert calls == []
+
+
+def test_enable_drop_cache_nomor(monkeypatch):
+    """enable: cache nomor main dibuang agar UIA rescan dari nol."""
+    drops = []
+    monkeypatch.setattr("src.watcher.drop_no_cache", drops.append)
+    w = _watcher()
+    w._main = 4242
+    w.set_enabled(False)
+    w.set_enabled(True)
+    assert 4242 in drops
+
+
+def test_no_empty_streak_heal(monkeypatch):
+    """nomor kosong >=3 dtk: cache dibuang untuk paksa rescan."""
+    drops = []
+    monkeypatch.setattr("src.watcher.drop_no_cache", drops.append)
+    w = _watcher(nos={"m1": [""]})
+    w.pending = {"snap": dict(TUNAI), "main": "m1", "t": 0.0}
+    w._poll_pending(1.0)  # kosong pertama: mulai hitung
+    assert drops == []
+    w._poll_pending(4.5)  # 3.5 dtk kosong -> heal
+    assert drops == ["m1"]

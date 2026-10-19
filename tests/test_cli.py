@@ -220,3 +220,69 @@ def test_cli_qr_json(capsys):
 def test_cli_qr_server_mati(capsys):
     assert main(["--port", "59999", "qr"]) == 1
     assert "GAGAL" in capsys.readouterr().err
+
+
+def test_cli_start_restart_parser():
+    p = build_parser()
+    assert p.parse_args(["start"]).tray is False
+    assert p.parse_args(["start", "--tray"]).tray is True
+    assert p.parse_args(["restart", "--pin", "363636"]).pin == "363636"
+
+
+def test_start_sudah_jalan(monkeypatch, capsys):
+    spawned = []
+    monkeypatch.setattr("src.cli._probe", lambda base, timeout=1.0: True)
+    monkeypatch.setattr("src.cli._spawn_app",
+                        lambda tray=False: spawned.append(tray))
+    assert main(["--port", "59999", "start"]) == 0
+    assert spawned == []
+    assert "sudah jalan" in capsys.readouterr().out
+
+
+def test_start_spawn_dan_tunggu(monkeypatch):
+    spawned = []
+    monkeypatch.setattr("src.cli._probe", lambda base, timeout=1.0: False)
+    monkeypatch.setattr("src.cli._spawn_app",
+                        lambda tray=False: spawned.append(tray))
+    monkeypatch.setattr("src.cli._wait_up", lambda base, timeout=15.0: True)
+    assert main(["--port", "59999", "start"]) == 0
+    assert spawned == [False]
+
+
+def test_restart_pin_wajib(monkeypatch, capsys):
+    spawned = []
+    monkeypatch.setattr("src.cli._probe", lambda base, timeout=1.0: True)
+    monkeypatch.setattr("src.cli._spawn_app",
+                        lambda tray=False: spawned.append(tray))
+    assert main(["--port", "59999", "restart"]) == 2
+    assert spawned == []
+    assert "butuh --pin" in capsys.readouterr().err
+
+
+def test_restart_shutdown_lalu_start(monkeypatch):
+    base, db, srv = _srv()
+    try:
+        spawned = []
+        monkeypatch.setattr("src.cli._wait_down", lambda base, timeout=10.0: True)
+        monkeypatch.setattr("src.cli._spawn_app",
+                            lambda tray=False: spawned.append(tray))
+        monkeypatch.setattr("src.cli._wait_up", lambda base, timeout=15.0: True)
+        port = str(srv.server_port)
+        assert main(["--port", port, "restart", "--pin", "363636"]) == 0
+        assert spawned == [False]
+    finally:
+        srv.shutdown()
+        reset_pin_lockout()
+
+
+def test_app_cmd_dev_dan_frozen(monkeypatch, tmp_path):
+    from src.cli import _app_cmd
+    dev = _app_cmd()
+    assert dev[-1] == "--headless" and "tray.py" in " ".join(dev)
+    assert _app_cmd(True) == [dev[0], dev[1]]  # dev tray: tanpa flag
+    exe = tmp_path / "CNdesktop.exe"
+    exe.write_text("", encoding="utf-8")
+    monkeypatch.setattr("src.cli.sys.frozen", True, raising=False)
+    monkeypatch.setattr("src.cli.sys.executable", str(tmp_path / "cnd.exe"))
+    assert _app_cmd() == [str(exe), "--headless"]
+    assert _app_cmd(True) == [str(exe)]
