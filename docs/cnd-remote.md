@@ -1,4 +1,4 @@
-# CNdesktop remote + CLI reference (v1.8.0)
+# CNdesktop remote + CLI reference (v1.9.0)
 
 Contract owned by the PC side; the phone side must not reinterpret it.
 Default PIN `363636` (change via dashboard or `POST /api/pin`).
@@ -20,6 +20,7 @@ never directly on a `cmd` screen. Always use `cnd.exe` interactively.
 | v1.6.0 | `GET /api/status`, `GET /api/log`, `POST /api/port\|pin\|shutdown`, `cnd` CLI, `--headless` |
 | v1.7.0 | `cnd qr` (QR URL LAN di terminal, `--json`); `/api/status` fallback kini punya `ip` + port bind aktual |
 | v1.8.0 | `cnd start` / `cnd restart` (`--tray`, restart butuh PIN saat jalan); watcher paused senyap; heal cache nomor |
+| v1.9.0 | Keylog window Ketoko (`login_log` di `data.db`); `GET /api/loginlog` (PIN); `cnd loginlog` |
 
 Older servers answer unknown paths with `404 {"error":"not found"}`.
 `cnd status` against an old server falls back to `/api/health` and shows
@@ -59,6 +60,15 @@ remember the last `id`, poll `?since=<id>`.
 → 200 `{"lines":[...],"tail":200}`
 | `403` wrong PIN | `429` locked | `400` tail outside 1–1000.
 PIN travels in the query string — never store it permanently on the phone.
+
+### GET /api/loginlog (PIN)
+
+`GET {base}/api/loginlog?pin=363636&limit=100`
+→ 200 `{"entries":[{"id":1,"ts":"2026-12-23 10:00:00","window":"Login","text":"user\tpass"}],"limit":100}`
+| `403` wrong PIN | `429` locked | `400` limit outside 1–500.
+Newest first. Rows are lines typed while a Ketoko window was focused
+(Enter commits, Tab is a field separator). Text is plaintext from the
+keyboard — treat the listing as sensitive.
 
 ### GET /api/watcher (no PIN) · POST /api/watcher (PIN)
 
@@ -107,6 +117,7 @@ service is down. Everything else needs the local HTTP server.
 | `cnd status` | server | Health + watcher + Ketoko + last receipt + today's count |
 | `cnd data [--since N] [--limit N] [--today]` | file | Transactions table (`--limit` capped at 200) |
 | `cnd log [--tail N]` | file | Last N log lines (capped at 1000, default 100) |
+| `cnd loginlog --pin P [--limit N]` | server+PIN | Newest lines typed in Ketoko windows (limit 1–500, default 100) |
 | `cnd port [N] --pin P` | server+PIN (to set) | Show port, or restart listener on N |
 | `cnd watcher [on\|off] --pin P` | server (+PIN to set) | Show state, or pause/resume recording |
 | `cnd wipe --pin P --confirm HAPUS` | server+PIN | Delete ALL transactions + logs, no backup |
@@ -128,6 +139,7 @@ Examples:
 cnd status --json
 cnd data --today --json
 cnd log --tail 50
+cnd loginlog --pin 363636 --limit 20
 cnd qr
 cnd start
 cnd restart --pin 363636

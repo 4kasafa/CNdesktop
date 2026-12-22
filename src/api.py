@@ -6,7 +6,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from src.config import PORT
-from src.db import get_watcher_enabled, get_wipe_pin, list_since
+from src.db import get_watcher_enabled, get_wipe_pin, list_login_log, list_since
 
 # ponytail: lockout gabungan wipe+watcher di memori (5x salah = kunci 5 mnt)
 _pin_fail = {"count": 0, "locked_until": 0.0}
@@ -281,6 +281,21 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     return _send(self, 500, {"error": str(e)})
                 return _send(self, 200, {"lines": lines, "tail": tail})
+            if path == "/api/loginlog":
+                pin = (qs.get("pin", [""])[0] or "")
+                if not self._check_pin(pin):
+                    return
+                try:
+                    limit = int(qs.get("limit", ["100"])[0])
+                except (ValueError, TypeError):
+                    return _send(self, 400, {"error": "limit harus integer 1-500"})
+                if not 1 <= limit <= 500:
+                    return _send(self, 400, {"error": "limit harus integer 1-500"})
+                try:
+                    entries = list_login_log(self.db_path, limit)
+                except Exception as e:
+                    return _send(self, 500, {"error": str(e)})
+                return _send(self, 200, {"entries": entries, "limit": limit})
             if path == "/api/watcher":
                 try:
                     enabled = self.watcher.is_enabled() if self.watcher is not None \

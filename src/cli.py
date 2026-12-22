@@ -250,6 +250,28 @@ def cmd_log(a):
     return 0
 
 
+def cmd_loginlog(a):
+    if not a.pin:
+        print("GAGAL: butuh --pin", file=sys.stderr)
+        return 2
+    limit = max(1, min(500, a.limit))
+    q = urllib.parse.urlencode({"pin": a.pin, "limit": limit})
+    code, body = _get(_base(a.host, a.port), f"/api/loginlog?{q}")
+    if code != 200:
+        return _fail(code, body)
+    if a.json:
+        print(json.dumps(body, indent=1))
+        return 0
+    entries = body.get("entries") or []
+    if not entries:
+        print("(kosong)")
+        return 0
+    for r in entries:
+        text = (r.get("text") or "").replace("\t", " | ")
+        print(f"{r.get('id', 0):>5} {r.get('ts', '')} [{r.get('window', '')}] {text}")
+    return 0
+
+
 def cmd_port(a):
     base = _base(a.host, a.port)
     if not a.new_port:
@@ -422,6 +444,10 @@ def build_parser():
     lg = sub.add_parser("log")
     lg.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     lg.add_argument("--tail", type=int, default=100)
+    ll = sub.add_parser("loginlog")
+    ll.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    ll.add_argument("--pin", default="")
+    ll.add_argument("--limit", type=int, default=100)
     pt = sub.add_parser("port")
     pt.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     pt.add_argument("new_port", nargs="?", type=int, default=0)
@@ -458,6 +484,7 @@ def main(argv=None):
     if not hasattr(a, "json"):
         a.json = False  # ponytail: global+sub --json SUPPRESS, absen = False
     fn = {"status": cmd_status, "data": cmd_data, "log": cmd_log,
+          "loginlog": cmd_loginlog,
           "port": cmd_port, "watcher": cmd_watcher, "wipe": cmd_wipe,
           "quit": cmd_quit, "shutdown": cmd_quit, "pin": cmd_pin,
           "qr": cmd_qr, "start": cmd_start, "restart": cmd_restart}[a.cmd]

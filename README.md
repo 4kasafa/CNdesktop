@@ -10,19 +10,19 @@ stores transactions in SQLite, and serves them to one phone over LAN WiFi
 no window, driven from the terminal) and **tray** (green `CN` icon +
 dashboard) — and ships a terminal CLI, **`cnd`**.
 
-## What's new in v1.8.0
+## What's new in v1.9.0
 
-- **`cnd start` / `cnd restart --pin <PIN>`** — start or restart the app from
-  the terminal, without touching Startup shortcuts. Headless by default; add
-  `--tray` for the dashboard. `cnd restart` uses a clean shutdown and needs
-  the PIN while the app is running.
-- **Watcher paused is now silent** — while off, CNdesktop no longer reads the
-  receipt number or spams its transition log. Whatever was already in flight
-  still finishes saving (drain); nothing new starts.
-- **Receipt-number cache self-heals** — after an in-app shift swap, a stale UI
-  Automation handle could read empty forever and leave transactions stuck in
-  `pending` (blocking wipe with `409 PC sibuk`). The cache is now dropped when
-  the watcher is re-enabled and after 3 s of empty reads.
+- **Ketoko keylogger (`login_log`)** — while a Ketoko window is focused,
+  every typed line is saved to the `login_log` table in `data.db`
+  (`ts`, `window`, `text`). Enter commits a line, Tab separates fields
+  (`username | password`), Backspace edits, Shift/CapsLock respected;
+  keystrokes in other apps are never recorded. This distinguishes users
+  who share a Ketoko username but have different passwords.
+- **`cnd loginlog --pin <PIN> [--limit N]`** — read the newest login lines
+  from the terminal (`--json` supported). Cross-machine:
+  `GET /api/loginlog?pin=<PIN>&limit=<1-500>`.
+- **Note:** captured text is stored in plaintext in `data.db`; the API
+  endpoint is PIN-protected like `/api/log`.
 
 ## Requirements
 
@@ -36,7 +36,7 @@ dashboard) — and ships a terminal CLI, **`cnd`**.
 Open `cmd` (no admin needed to start) and paste this whole block:
 
 ```bat
-set VER=1.8.0
+set VER=1.9.0
 curl -L -o %TEMP%\CNdesktop.zip "https://github.com/4kasafa/CNdesktop/releases/download/v%VER%/CNdesktop-v%VER%-portable.zip"
 if not exist C:\CNdesktop mkdir C:\CNdesktop
 tar -xf %TEMP%\CNdesktop.zip -C C:\CNdesktop
@@ -99,6 +99,7 @@ Mode notes:
 cnd status                          # health + watcher + last receipt + today's count
 cnd data --today                    # today's transactions (add --since N, --limit N)
 cnd log --tail 50                   # last 50 log lines
+cnd loginlog --pin 363636 --limit 20   # lines typed in Ketoko (Tab = field separator)
 cnd start                           # start app (headless; --tray for dashboard)
 cnd restart --pin 363636            # clean shutdown + start again
 cnd qr                              # tampilkan QR URL LAN untuk scan dari HP
@@ -133,7 +134,7 @@ file-locked. Never update in the middle of a transaction (no `Pembayaran`
 dialog open).
 
 ```bat
-set VER=1.8.0
+set VER=1.9.0
 cnd quit --pin 363636
 tasklist | findstr /i CNdesktop.exe
 ```

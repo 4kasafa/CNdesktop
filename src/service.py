@@ -97,6 +97,7 @@ class Service:
         self.db_path = db_path
         self.port = port or PORT
         self.watcher = None
+        self.keylog = None
         self.server = None
         self._lock = threading.Lock()
         self._t0 = time.monotonic()
@@ -104,9 +105,12 @@ class Service:
     def start(self):
         from src import api
         from src.db import init_db
+        from src.ky import KeyLog
         from src.watcher import Watcher
         self.db_path = init_db(self.db_path)
         self.watcher = Watcher(db_path=self.db_path)
+        self.keylog = KeyLog(self.db_path)
+        self.keylog.start()
         self.server = api.start_bg(self.db_path, self.port, watcher=self.watcher,
                                    service=self)
         return self
@@ -175,6 +179,11 @@ class Service:
         }
 
     def shutdown(self):
+        try:
+            if self.keylog is not None:
+                self.keylog.stop()
+        except Exception:
+            pass
         try:
             if self.watcher is not None:
                 self.watcher.stop()

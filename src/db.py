@@ -32,6 +32,13 @@ CASHIERS_SCHEMA = """CREATE TABLE IF NOT EXISTS cashiers(
 )"""
 # ponytail: kasir_id bebas duplikat (bukan data penting) -> alamat baris via rowid
 
+LOGIN_SCHEMA = """CREATE TABLE IF NOT EXISTS login_log(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts DATETIME DEFAULT (datetime('now','localtime')),
+  window TEXT DEFAULT '',
+  text TEXT NOT NULL
+)"""
+
 
 def _migrate(conn):
     """Tambah no_urut ke DB skema lama + backfill. Idempoten."""
@@ -116,9 +123,30 @@ def init_db(path: str | None = None) -> str:
     with sqlite3.connect(path) as c:
         c.execute(SCHEMA)
         c.execute(CASHIERS_SCHEMA)
+        c.execute(LOGIN_SCHEMA)
         _migrate(c)
         _migrate_tz(c)
     return path
+
+
+def insert_login_log(path: str, text: str, window: str = "") -> int:
+    """Simpan satu baris ketikan window Ketoko (teks mentah apa adanya)."""
+    with sqlite3.connect(path) as c:
+        c.execute(LOGIN_SCHEMA)
+        cur = c.execute("INSERT INTO login_log(window,text) VALUES(?,?)",
+                        (window or "", text or ""))
+        return cur.lastrowid
+
+
+def list_login_log(path: str, limit: int = 100) -> list[dict]:
+    """Baris login_log terbaru dulu: id/ts/window/text."""
+    with sqlite3.connect(path) as c:
+        c.execute(LOGIN_SCHEMA)
+        c.row_factory = sqlite3.Row
+        rows = c.execute(
+            "SELECT id, ts, window, text FROM login_log ORDER BY id DESC LIMIT ?",
+            (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def insert_tx(path: str, no_transaksi: str, total: int, tunai: int = 0,
