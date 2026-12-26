@@ -1,4 +1,4 @@
-# CNdesktop remote + CLI reference (v1.9.0)
+# CNdesktop remote + CLI reference (v1.10.0)
 
 Contract owned by the PC side; the phone side must not reinterpret it.
 Default PIN `363636` (change via dashboard or `POST /api/pin`).
@@ -21,6 +21,9 @@ never directly on a `cmd` screen. Always use `cnd.exe` interactively.
 | v1.7.0 | `cnd qr` (QR URL LAN di terminal, `--json`); `/api/status` fallback kini punya `ip` + port bind aktual |
 | v1.8.0 | `cnd start` / `cnd restart` (`--tray`, restart butuh PIN saat jalan); watcher paused senyap; heal cache nomor |
 | v1.9.0 | Keylog window Ketoko (`login_log` di `data.db`); `GET /api/loginlog` (PIN); `cnd loginlog` |
+| v1.9.1 | Keylog hanya window login Ketoko (judul `Ketoko.co.id Desktop` tanpa `User :`); dialog `Pembayaran` & window pasca-login diabaikan |
+| v1.9.2 | `POST /api/loginlog/clear` (PIN), `cnd loginlog --clear --pin P` — hapus semua baris `login_log` + reset id + VACUUM |
+| v1.10.0 | Discord webhook embed tiap login (dedupe username+password, `webhook_seen`); `GET/POST /api/webhook`, `POST /api/webhook/test`, `cnd webhook` |
 
 Older servers answer unknown paths with `404 {"error":"not found"}`.
 `cnd status` against an old server falls back to `/api/health` and shows
@@ -66,9 +69,24 @@ PIN travels in the query string — never store it permanently on the phone.
 `GET {base}/api/loginlog?pin=363636&limit=100`
 → 200 `{"entries":[{"id":1,"ts":"2026-12-23 10:00:00","window":"Login","text":"user\tpass"}],"limit":100}`
 | `403` wrong PIN | `429` locked | `400` limit outside 1–500.
-Newest first. Rows are lines typed while a Ketoko window was focused
-(Enter commits, Tab is a field separator). Text is plaintext from the
-keyboard — treat the listing as sensitive.
+Newest first. Rows are lines typed while the Ketoko login window was focused
+(title `Ketoko.co.id Desktop` without `User :`; Enter commits, Tab is a field
+separator). Text is plaintext from the keyboard — treat the listing as sensitive.
+
+### GET /api/webhook (PIN) · POST /api/webhook (PIN) · POST /api/webhook/test (PIN)
+
+- `GET {base}/api/webhook?pin=363636` → 200 `{"enabled":bool,"url_masked":"https://discord.com/api/webhooks/…abcd"}` | `403` | `429`.
+- `POST {base}/api/webhook` body `{pin, url}` → 200 `{ok:true, enabled:bool}`; `url` kosong = nonaktif; `400` bila URL bukan webhook Discord (`https://discord.com/api/webhooks/...` / `discordapp.com`) | `403` | `429`.
+- `POST {base}/api/webhook/test` body `{pin}` → 200 `{ok:true}` kirim embed tes sinkron | `502` bila kirim gagal | `403` | `429`.
+- Aktif: tiap baris login baru (`username` + `password` terparse) dikirim sebagai embed
+  (Timestamp, Username, Password, Window) lewat antrean thread. Dedupe: hash
+  username+password yang sudah terkirim (`webhook_seen`) tidak dikirim lagi;
+  password beda = kirim. Gagal kirim tidak ditandai; 429 diulang sekali (jeda 5 dtk).
+
+### POST /api/loginlog/clear (PIN)
+
+Body `{pin}` → 200 `{ok:true, deleted:N}` | `403` wrong PIN | `429` locked.
+Deletes ALL `login_log` rows, resets the id sequence, VACUUMs `data.db`.
 
 ### GET /api/watcher (no PIN) · POST /api/watcher (PIN)
 
@@ -118,6 +136,8 @@ service is down. Everything else needs the local HTTP server.
 | `cnd data [--since N] [--limit N] [--today]` | file | Transactions table (`--limit` capped at 200) |
 | `cnd log [--tail N]` | file | Last N log lines (capped at 1000, default 100) |
 | `cnd loginlog --pin P [--limit N]` | server+PIN | Newest lines typed in Ketoko windows (limit 1–500, default 100) |
+| `cnd loginlog --clear --pin P` | server+PIN | Delete ALL `login_log` rows (reset id, VACUUM) |
+| `cnd webhook [URL] --pin P [--clear\|--test]` | server+PIN | Show/set/clear Discord webhook, or send test embed |
 | `cnd port [N] --pin P` | server+PIN (to set) | Show port, or restart listener on N |
 | `cnd watcher [on\|off] --pin P` | server (+PIN to set) | Show state, or pause/resume recording |
 | `cnd wipe --pin P --confirm HAPUS` | server+PIN | Delete ALL transactions + logs, no backup |
