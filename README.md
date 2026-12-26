@@ -10,8 +10,18 @@ stores transactions in SQLite, and serves them to one phone over LAN WiFi
 no window, driven from the terminal) and **tray** (green `CN` icon +
 dashboard) — and ships a terminal CLI, **`cnd`**.
 
-## What's new in v1.9.2
+## What's new in v1.10.0
 
+- **Discord webhook monitoring** — every new login line in the Ketoko login
+  window is sent as a Discord embed (Timestamp, Username, Password, Window)
+  to a configured webhook, from a background queue thread (keyboard hook never
+  blocks). Deduplicated per username+password: a pair that was already sent
+  successfully is not sent again; the same username with a different password
+  is sent. Failed sends are not marked, so the next login retries.
+- **`cnd webhook --pin <PIN> [URL]`** / `--clear` / `--test` — set, show,
+  clear, or test the webhook. API: `GET /api/webhook`, `POST /api/webhook`
+  (`{pin, url}`), `POST /api/webhook/test` (`{pin}`); all PIN-protected, URL
+  shown masked. Stored in `app_meta` (`webhook_url`).
 - **Clear login log** — `cnd loginlog --clear --pin <PIN>` (alias for
   `POST /api/loginlog/clear` body `{pin}`) deletes ALL `login_log` rows,
   resets the id, and VACUUMs the database. PIN-protected like every other
@@ -43,7 +53,7 @@ dashboard) — and ships a terminal CLI, **`cnd`**.
 Open `cmd` (no admin needed to start) and paste this whole block:
 
 ```bat
-set VER=1.9.2
+set VER=1.10.0
 curl -L -o %TEMP%\CNdesktop.zip "https://github.com/4kasafa/CNdesktop/releases/download/v%VER%/CNdesktop-v%VER%-portable.zip"
 if not exist C:\CNdesktop mkdir C:\CNdesktop
 tar -xf %TEMP%\CNdesktop.zip -C C:\CNdesktop
@@ -108,6 +118,10 @@ cnd data --today                    # today's transactions (add --since N, --lim
 cnd log --tail 50                   # last 50 log lines
 cnd loginlog --pin 363636 --limit 20   # lines typed in Ketoko (Tab = field separator)
 cnd loginlog --clear --pin 363636      # delete ALL login_log rows
+cnd webhook --pin 363636               # show Discord webhook status
+cnd webhook --pin 363636 <URL>         # set webhook URL
+cnd webhook --test --pin 363636        # send a test embed
+cnd webhook --clear --pin 363636       # disable webhook
 cnd start                           # start app (headless; --tray for dashboard)
 cnd restart --pin 363636            # clean shutdown + start again
 cnd qr                              # tampilkan QR URL LAN untuk scan dari HP
@@ -142,7 +156,7 @@ file-locked. Never update in the middle of a transaction (no `Pembayaran`
 dialog open).
 
 ```bat
-set VER=1.9.2
+set VER=1.10.0
 cnd quit --pin 363636
 tasklist | findstr /i CNdesktop.exe
 ```

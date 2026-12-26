@@ -39,6 +39,11 @@ LOGIN_SCHEMA = """CREATE TABLE IF NOT EXISTS login_log(
   text TEXT NOT NULL
 )"""
 
+WEBHOOK_SEEN_SCHEMA = """CREATE TABLE IF NOT EXISTS webhook_seen(
+  key TEXT PRIMARY KEY,
+  ts DATETIME DEFAULT (datetime('now','localtime'))
+)"""
+
 
 def _migrate(conn):
     """Tambah no_urut ke DB skema lama + backfill. Idempoten."""
@@ -124,6 +129,7 @@ def init_db(path: str | None = None) -> str:
         c.execute(SCHEMA)
         c.execute(CASHIERS_SCHEMA)
         c.execute(LOGIN_SCHEMA)
+        c.execute(WEBHOOK_SEEN_SCHEMA)
         _migrate(c)
         _migrate_tz(c)
     return path
@@ -159,6 +165,37 @@ def clear_login_log(path: str) -> int:
         c.commit()
         c.execute("VACUUM")
         return n
+
+
+def get_webhook_url(path: str) -> str:
+    """URL webhook Discord tersimpan ('' = nonaktif). Gagal baca = ''."""
+    try:
+        with sqlite3.connect(path) as c:
+            c.execute(META_SCHEMA)
+            row = c.execute(
+                "SELECT value FROM app_meta WHERE key='webhook_url'").fetchone()
+            return (row[0] or "") if row else ""
+    except Exception:
+        return ""
+
+
+def set_webhook_url(path: str, url: str) -> None:
+    with sqlite3.connect(path) as c:
+        c.execute(META_SCHEMA)
+        c.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('webhook_url',?)",
+                  (url or "",))
+
+
+def has_webhook_seen(path: str, key: str) -> bool:
+    with sqlite3.connect(path) as c:
+        c.execute(WEBHOOK_SEEN_SCHEMA)
+        return bool(c.execute("SELECT 1 FROM webhook_seen WHERE key=?", (key,)).fetchone())
+
+
+def mark_webhook_seen(path: str, key: str) -> None:
+    with sqlite3.connect(path) as c:
+        c.execute(WEBHOOK_SEEN_SCHEMA)
+        c.execute("INSERT OR IGNORE INTO webhook_seen(key) VALUES(?)", (key,))
 
 
 def insert_tx(path: str, no_transaksi: str, total: int, tunai: int = 0,

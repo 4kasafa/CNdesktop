@@ -1,6 +1,6 @@
 """CLI lokal `cnd`: cek data/log via file langsung, kontrol via HTTP localhost.
 
-Dipakai: CNdesktop.exe cnd status|data|log|port|watcher|wipe|quit|pin|qr|start|restart.
+Dipakai: CNdesktop.exe cnd status|data|log|loginlog|webhook|port|watcher|wipe|quit|pin|qr|start|restart.
 Stdlib saja. data/log jalan walau service mati; kontrol butuh service jalan.
 """
 import argparse
@@ -280,6 +280,39 @@ def cmd_loginlog(a):
     return 0
 
 
+def cmd_webhook(a):
+    if not a.pin:
+        print("GAGAL: butuh --pin", file=sys.stderr)
+        return 2
+    base = _base(a.host, a.port)
+    if a.clear or a.url:
+        code, body = _post(base, "/api/webhook",
+                           {"pin": a.pin, "url": "" if a.clear else a.url})
+        if code != 200:
+            return _fail(code, body)
+        print(json.dumps(body) if a.json else
+              ("ok, webhook nonaktif" if not body.get("enabled")
+               else "ok, webhook disimpan"))
+        return 0
+    if a.test:
+        code, body = _post(base, "/api/webhook/test", {"pin": a.pin})
+        if code != 200:
+            return _fail(code, body)
+        print(json.dumps(body) if a.json else "ok, tes terkirim")
+        return 0
+    q = urllib.parse.urlencode({"pin": a.pin})
+    code, body = _get(base, f"/api/webhook?{q}")
+    if code != 200:
+        return _fail(code, body)
+    if a.json:
+        print(json.dumps(body, indent=1))
+    elif body.get("enabled"):
+        print(f"webhook: aktif {body.get('url_masked', '')}")
+    else:
+        print("webhook: nonaktif")
+    return 0
+
+
 def cmd_port(a):
     base = _base(a.host, a.port)
     if not a.new_port:
@@ -457,6 +490,12 @@ def build_parser():
     ll.add_argument("--pin", default="")
     ll.add_argument("--limit", type=int, default=100)
     ll.add_argument("--clear", action="store_true")
+    wh = sub.add_parser("webhook")
+    wh.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    wh.add_argument("--pin", default="")
+    wh.add_argument("--clear", action="store_true")
+    wh.add_argument("--test", action="store_true")
+    wh.add_argument("url", nargs="?", default="")
     pt = sub.add_parser("port")
     pt.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     pt.add_argument("new_port", nargs="?", type=int, default=0)
@@ -493,7 +532,7 @@ def main(argv=None):
     if not hasattr(a, "json"):
         a.json = False  # ponytail: global+sub --json SUPPRESS, absen = False
     fn = {"status": cmd_status, "data": cmd_data, "log": cmd_log,
-          "loginlog": cmd_loginlog,
+          "loginlog": cmd_loginlog, "webhook": cmd_webhook,
           "port": cmd_port, "watcher": cmd_watcher, "wipe": cmd_wipe,
           "quit": cmd_quit, "shutdown": cmd_quit, "pin": cmd_pin,
           "qr": cmd_qr, "start": cmd_start, "restart": cmd_restart}[a.cmd]

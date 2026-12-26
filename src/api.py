@@ -6,8 +6,9 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from src.config import PORT
-from src.db import (clear_login_log, get_watcher_enabled, get_wipe_pin,
-                    list_login_log, list_since)
+from src.db import (clear_login_log, get_watcher_enabled, get_webhook_url,
+                    get_wipe_pin, list_login_log, list_since, set_webhook_url)
+from src.webhook import WebhookSender, mask_webhook_url, valid_webhook_url
 
 # ponytail: lockout gabungan wipe+watcher di memori (5x salah = kunci 5 mnt)
 _pin_fail = {"count": 0, "locked_until": 0.0}
@@ -185,6 +186,34 @@ class Handler(BaseHTTPRequestHandler):
             return _send(self, 500, {"error": str(e)})
         return _send(self, 200, {"ok": True})
 
+    def _handle_webhook(self, data):
+        if not self._check_pin(data.get("pin")):
+            return
+        url = (data.get("url") or "").strip()
+        if url and not valid_webhook_url(url):
+            return _send(self, 400, {"error": "url harus webhook Discord "
+                                              "https://discord.com/api/webhooks/..."})
+        try:
+            set_webhook_url(self.db_path, url)
+        except Exception as e:
+            return _send(self, 500, {"error": str(e)})
+        return _send(self, 200, {"ok": True, "enabled": bool(url)})
+
+    def _handle_webhook_test(self, data):
+        if not self._check_pin(data.get("pin")):
+            return
+        svc = self.service
+        sender = getattr(svc, "webhook", None) if svc is not None else None
+        if sender is None:
+            sender = WebhookSender(self.db_path)
+        try:
+            ok, msg = sender.send_test()
+        except Exception as e:
+            return _send(self, 500, {"error": str(e)})
+        if not ok:
+            return _send(self, 502, {"error": msg})
+        return _send(self, 200, {"ok": True})
+
     def _handle_loginlog_clear(self, data):
         if not self._check_pin(data.get("pin")):
             return
@@ -244,6 +273,16 @@ class Handler(BaseHTTPRequestHandler):
                 if err is not None:
                     return err
                 return self._handle_loginlog_clear(data)
+            if path == "/api/webhook":
+                data, err = self._body_obj()
+                if err is not None:
+                    return err
+                return self._handle_webhook(data)
+            if path == "/api/webhook/test":
+                data, err = self._body_obj()
+                if err is not None:
+                    return err
+                return self._handle_webhook_test(data)
             if path == "/api/shutdown":
                 data, err = self._body_obj()
                 if err is not None:
@@ -311,6 +350,16 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     return _send(self, 500, {"error": str(e)})
                 return _send(self, 200, {"entries": entries, "limit": limit})
+            if path == "/api/webhook":
+                pin = (qs.get("pin", [""])[0] or "")
+                if not self._check_pin(pin):
+                    return
+                try:
+                    url = get_webhook_url(self.db_path)
+                except Exception as e:
+                    return _send(self, 500, {"error": str(e)})
+                return _send(self, 200, {"enabled": bool(url),
+                                         "url_masked": mask_webhook_url(url)})
             if path == "/api/watcher":
                 try:
                     enabled = self.watcher.is_enabled() if self.watcher is not None \

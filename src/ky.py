@@ -101,12 +101,13 @@ class KeyLog:
     """Tangkap baris ketikan di window Ketoko. Feed/key mapping injectable untuk test."""
 
     def __init__(self, db_path=None, is_ketoko=None, title_fn=None, vk_to_char=None,
-                 window_ok=None):
+                 window_ok=None, on_save=None):
         self.db = init_db(db_path)
         self.is_ketoko = is_ketoko or _foreground_is_ketoko
         self.title = title_fn or _foreground_title
         self.vk_to_char = vk_to_char or _vk_to_char
         self.window_ok = window_ok or is_login_window
+        self.on_save = on_save
         self._lock = threading.RLock()
         self._buf = []
         self._mods = set()
@@ -165,6 +166,12 @@ class KeyLog:
                 insert_login_log(self.db, text, self._window)
             except Exception as e:
                 log.debug("simpan login_log gagal: %r", e)
+            else:
+                if self.on_save is not None:
+                    try:
+                        self.on_save(text, self._window)
+                    except Exception as e:
+                        log.debug("callback login gagal: %r", e)
             return text
 
     # ---- hook Win32 ----

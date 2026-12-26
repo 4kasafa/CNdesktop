@@ -98,6 +98,7 @@ class Service:
         self.port = port or PORT
         self.watcher = None
         self.keylog = None
+        self.webhook = None
         self.server = None
         self._lock = threading.Lock()
         self._t0 = time.monotonic()
@@ -106,10 +107,13 @@ class Service:
         from src import api
         from src.db import init_db
         from src.ky import KeyLog
+        from src.webhook import WebhookSender
         from src.watcher import Watcher
         self.db_path = init_db(self.db_path)
         self.watcher = Watcher(db_path=self.db_path)
-        self.keylog = KeyLog(self.db_path)
+        self.webhook = WebhookSender(self.db_path)
+        self.webhook.start()
+        self.keylog = KeyLog(self.db_path, on_save=self.webhook.notify)
         self.keylog.start()
         self.server = api.start_bg(self.db_path, self.port, watcher=self.watcher,
                                    service=self)
@@ -182,6 +186,11 @@ class Service:
         try:
             if self.keylog is not None:
                 self.keylog.stop()
+        except Exception:
+            pass
+        try:
+            if self.webhook is not None:
+                self.webhook.stop()
         except Exception:
             pass
         try:
