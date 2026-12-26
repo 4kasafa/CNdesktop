@@ -2,7 +2,7 @@
 import os
 
 APP_NAME = "CNdesktop"
-VERSION = "1.9.0"
+VERSION = "1.9.1"
 PORT = 8765
 
 KETOKO_PROCESS_NAME = "KetokoD.exe"

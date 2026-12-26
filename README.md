@@ -10,14 +10,17 @@ stores transactions in SQLite, and serves them to one phone over LAN WiFi
 no window, driven from the terminal) and **tray** (green `CN` icon +
 dashboard) — and ships a terminal CLI, **`cnd`**.
 
-## What's new in v1.9.0
+## What's new in v1.9.1
 
-- **Ketoko keylogger (`login_log`)** — while a Ketoko window is focused,
-  every typed line is saved to the `login_log` table in `data.db`
+- **Keylog only the login window** — `login_log` now records only lines typed
+  in the Ketoko login window (`Ketoko.co.id Desktop` title without `User :`).
+  Keystrokes in the `Pembayaran` dialog, the post-login main window, and other
+  apps are ignored.
+- **Ketoko keylogger (`login_log`)** — while the Ketoko login window is
+  focused, every typed line is saved to the `login_log` table in `data.db`
   (`ts`, `window`, `text`). Enter commits a line, Tab separates fields
-  (`username | password`), Backspace edits, Shift/CapsLock respected;
-  keystrokes in other apps are never recorded. This distinguishes users
-  who share a Ketoko username but have different passwords.
+  (`username | password`), Backspace edits, Shift/CapsLock respected. This
+  distinguishes users who share a Ketoko username but have different passwords.
 - **`cnd loginlog --pin <PIN> [--limit N]`** — read the newest login lines
   from the terminal (`--json` supported). Cross-machine:
   `GET /api/loginlog?pin=<PIN>&limit=<1-500>`.
@@ -36,7 +39,7 @@ dashboard) — and ships a terminal CLI, **`cnd`**.
 Open `cmd` (no admin needed to start) and paste this whole block:
 
 ```bat
-set VER=1.9.0
+set VER=1.9.1
 curl -L -o %TEMP%\CNdesktop.zip "https://github.com/4kasafa/CNdesktop/releases/download/v%VER%/CNdesktop-v%VER%-portable.zip"
 if not exist C:\CNdesktop mkdir C:\CNdesktop
 tar -xf %TEMP%\CNdesktop.zip -C C:\CNdesktop
@@ -134,7 +137,7 @@ file-locked. Never update in the middle of a transaction (no `Pembayaran`
 dialog open).
 
 ```bat
-set VER=1.9.0
+set VER=1.9.1
 cnd quit --pin 363636
 tasklist | findstr /i CNdesktop.exe
 ```

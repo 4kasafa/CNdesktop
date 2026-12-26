@@ -91,6 +91,17 @@ def test_ctrl_combo_diabaikan():
     assert kl.feed(VK_RETURN, True, True, "Login") == "d"
 
 
+def test_filter_window_login_saja():
+    from src.ky import is_login_window
+    login = "Ketoko.co.id Desktop, Dept : SURJO, Versi : 2.3.1.4"
+    after = ("Ketoko.co.id Desktop, Id : TOKOLAY, User : DANDI-SR, "
+             "Dept : SURJO, Versi : 2.3.1.4")
+    assert is_login_window(login)
+    assert not is_login_window(after)
+    assert not is_login_window("Pembayaran")
+    assert not is_login_window("")
+
+
 def test_list_limit_terbaru_dulu():
     kl = _kl()
     for i in ("satu", "dua"):
