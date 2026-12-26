@@ -10,8 +10,12 @@ stores transactions in SQLite, and serves them to one phone over LAN WiFi
 no window, driven from the terminal) and **tray** (green `CN` icon +
 dashboard) — and ships a terminal CLI, **`cnd`**.
 
-## What's new in v1.9.1
+## What's new in v1.9.2
 
+- **Clear login log** — `cnd loginlog --clear --pin <PIN>` (alias for
+  `POST /api/loginlog/clear` body `{pin}`) deletes ALL `login_log` rows,
+  resets the id, and VACUUMs the database. PIN-protected like every other
+  PIN action; `--json` supported.
 - **Keylog only the login window** — `login_log` now records only lines typed
   in the Ketoko login window (`Ketoko.co.id Desktop` title without `User :`).
   Keystrokes in the `Pembayaran` dialog, the post-login main window, and other
@@ -39,7 +43,7 @@ dashboard) — and ships a terminal CLI, **`cnd`**.
 Open `cmd` (no admin needed to start) and paste this whole block:
 
 ```bat
-set VER=1.9.1
+set VER=1.9.2
 curl -L -o %TEMP%\CNdesktop.zip "https://github.com/4kasafa/CNdesktop/releases/download/v%VER%/CNdesktop-v%VER%-portable.zip"
 if not exist C:\CNdesktop mkdir C:\CNdesktop
 tar -xf %TEMP%\CNdesktop.zip -C C:\CNdesktop
@@ -103,6 +107,7 @@ cnd status                          # health + watcher + last receipt + today's 
 cnd data --today                    # today's transactions (add --since N, --limit N)
 cnd log --tail 50                   # last 50 log lines
 cnd loginlog --pin 363636 --limit 20   # lines typed in Ketoko (Tab = field separator)
+cnd loginlog --clear --pin 363636      # delete ALL login_log rows
 cnd start                           # start app (headless; --tray for dashboard)
 cnd restart --pin 363636            # clean shutdown + start again
 cnd qr                              # tampilkan QR URL LAN untuk scan dari HP
@@ -137,7 +142,7 @@ file-locked. Never update in the middle of a transaction (no `Pembayaran`
 dialog open).
 
 ```bat
-set VER=1.9.1
+set VER=1.9.2
 cnd quit --pin 363636
 tasklist | findstr /i CNdesktop.exe
 ```

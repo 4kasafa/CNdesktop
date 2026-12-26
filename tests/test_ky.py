@@ -120,6 +120,68 @@ def _get(base, path):
         return e.code, json.load(e)
 
 
+def _post(base, path, obj):
+    data = json.dumps(obj).encode()
+    req = urllib.request.Request(base + path, data=data, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def test_clear_login_log_reset_id():
+    from src.db import clear_login_log
+    kl = _kl()
+    for i in ("a", "b"):
+        _type(kl, i)
+        kl.feed(VK_RETURN, True, True, "Login")
+    assert clear_login_log(kl.db) == 2
+    assert list_login_log(kl.db) == []
+    _type(kl, "c")
+    kl.feed(VK_RETURN, True, True, "Login")
+    assert list_login_log(kl.db)[0]["id"] == 1
+
+
+def test_api_loginlog_clear_pin():
+    from src.api import reset_pin_lockout
+    db = init_db(_tmp())
+    kl = KeyLog(db_path=db, vk_to_char=_char)
+    _type(kl, "user")
+    kl.feed(VK_RETURN, True, True, "Login")
+    srv = start_bg(db, 0)
+    base = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        code, _ = _post(base, "/api/loginlog/clear", {"pin": "salah"})
+        assert code == 403
+        code, body = _post(base, "/api/loginlog/clear", {"pin": "363636"})
+        assert code == 200 and body == {"ok": True, "deleted": 1}
+        code, body = _get(base, "/api/loginlog?pin=363636")
+        assert body["entries"] == []
+    finally:
+        srv.shutdown()
+        reset_pin_lockout()
+
+
+def test_cli_loginlog_clear(capsys):
+    from src.api import reset_pin_lockout
+    from src.cli import main
+    db = init_db(_tmp())
+    kl = KeyLog(db_path=db, vk_to_char=_char)
+    _type(kl, "user")
+    kl.feed(VK_RETURN, True, True, "Login")
+    srv = start_bg(db, 0)
+    try:
+        rc = main(["--port", str(srv.server_port), "loginlog", "--clear",
+                   "--pin", "363636"])
+        assert rc == 0
+        assert "hapus 1" in capsys.readouterr().out
+    finally:
+        srv.shutdown()
+        reset_pin_lockout()
+
+
 def test_api_loginlog_wajib_pin():
     db = init_db(_tmp())
     kl = KeyLog(db_path=db, vk_to_char=_char)

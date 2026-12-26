@@ -254,9 +254,17 @@ def cmd_loginlog(a):
     if not a.pin:
         print("GAGAL: butuh --pin", file=sys.stderr)
         return 2
+    base = _base(a.host, a.port)
+    if a.clear:
+        code, body = _post(base, "/api/loginlog/clear", {"pin": a.pin})
+        if code != 200:
+            return _fail(code, body)
+        print(json.dumps(body) if a.json
+              else f"ok, hapus {body.get('deleted', 0)} baris login log")
+        return 0
     limit = max(1, min(500, a.limit))
     q = urllib.parse.urlencode({"pin": a.pin, "limit": limit})
-    code, body = _get(_base(a.host, a.port), f"/api/loginlog?{q}")
+    code, body = _get(base, f"/api/loginlog?{q}")
     if code != 200:
         return _fail(code, body)
     if a.json:
@@ -448,6 +456,7 @@ def build_parser():
     ll.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     ll.add_argument("--pin", default="")
     ll.add_argument("--limit", type=int, default=100)
+    ll.add_argument("--clear", action="store_true")
     pt = sub.add_parser("port")
     pt.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     pt.add_argument("new_port", nargs="?", type=int, default=0)

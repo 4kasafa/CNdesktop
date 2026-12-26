@@ -149,6 +149,18 @@ def list_login_log(path: str, limit: int = 100) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def clear_login_log(path: str) -> int:
+    """Hapus SEMUA baris login_log, reset id, VACUUM agar teks tak sisa di file."""
+    with sqlite3.connect(path) as c:
+        c.execute(LOGIN_SCHEMA)
+        cur = c.execute("DELETE FROM login_log")
+        n = cur.rowcount
+        c.execute("DELETE FROM sqlite_sequence WHERE name='login_log'")
+        c.commit()
+        c.execute("VACUUM")
+        return n
+
+
 def insert_tx(path: str, no_transaksi: str, total: int, tunai: int = 0,
               nontunai: int = 0, bank: str = "", kategori: str = "Tunai",
               no_urut: str = "", created_at: str | None = None) -> int | None:

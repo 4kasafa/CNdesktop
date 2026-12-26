@@ -6,7 +6,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from src.config import PORT
-from src.db import get_watcher_enabled, get_wipe_pin, list_login_log, list_since
+from src.db import (clear_login_log, get_watcher_enabled, get_wipe_pin,
+                    list_login_log, list_since)
 
 # ponytail: lockout gabungan wipe+watcher di memori (5x salah = kunci 5 mnt)
 _pin_fail = {"count": 0, "locked_until": 0.0}
@@ -184,6 +185,15 @@ class Handler(BaseHTTPRequestHandler):
             return _send(self, 500, {"error": str(e)})
         return _send(self, 200, {"ok": True})
 
+    def _handle_loginlog_clear(self, data):
+        if not self._check_pin(data.get("pin")):
+            return
+        try:
+            n = clear_login_log(self.db_path)
+        except Exception as e:
+            return _send(self, 500, {"error": str(e)})
+        return _send(self, 200, {"ok": True, "deleted": n})
+
     def _handle_shutdown(self, data):
         if not self._check_pin(data.get("pin")):
             return
@@ -229,6 +239,11 @@ class Handler(BaseHTTPRequestHandler):
                 if err is not None:
                     return err
                 return self._handle_pin(data)
+            if path == "/api/loginlog/clear":
+                data, err = self._body_obj()
+                if err is not None:
+                    return err
+                return self._handle_loginlog_clear(data)
             if path == "/api/shutdown":
                 data, err = self._body_obj()
                 if err is not None:
